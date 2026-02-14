@@ -1,3 +1,170 @@
+# ESA Platform — Application Workflow & Implementation Summary
+
+This document captures the full application workflow, architecture, technical details, and the development progress completed so far for the ESA (Elite Student Alumni) platform. It is intended as a single reference for developers, testers, and operators working on the project.
+
+---
+
+**Contents**
+- Overview
+- Architecture
+- Data models
+- Backend API endpoints
+- Frontend components & pages
+- Media & file handling
+- Messaging workflow
+- Development & run instructions
+- Testing checklist
+- Remaining tasks / next steps
+
+---
+
+**Overview**
+
+ESA is an investment discovery and collaboration platform connecting companies and students. Students submit projects (with PPTs, videos, verification documents), and companies can browse, invest, and chat with students. Key flows: project submission, project discovery, investment, and two-way messaging.
+
+**Primary Actors**
+- Student (project owner)
+- Company (investor / recruiter)
+- Admin (maintenance)
+
+---
+
+**Architecture**
+
+- Backend: Spring Boot 4.0.2, Jakarta JPA/Hibernate, MySQL, Lombok
+- Frontend: React 18+, Vite, Axios
+- Storage: Local uploads (development), Cloudinary optional for production
+- Real-time: Polling-based updates (2–3s) for messaging; WebSocket can be added later
+
+---
+
+**Data Models (Key Entities)**
+
+- `User` — represents students and companies. New fields for company: `coreDomain`, `hiringDescription`, `companyGoals`.
+- `Project` — student's project submission. Fields: `projectName`, `description`, `pptUrl`, `videoUrl`, `verificationUrl`, `githubLink`, `requiredFunding`, `teamSize`, `venue`, `techStack`, relation to `User` (student).
+- `Message` — messages between company and student. Fields: `id`, `project` (FK), `company` (FK), `student` (FK), `messageText`, `senderType` (`COMPANY`/`STUDENT`), `senderId`, `investmentAmount`, `isInvestmentNotification`, `createdAt`, `isRead`.
+
+---
+
+**Backend API Endpoints (summary)**
+
+- `POST /api/projects` — Create project (multipart/form-data: includes `teamSize`, `venue`, files)
+- `GET /api/projects` — List projects / feed
+- `GET /api/projects/{id}` — Project detail
+- `POST /api/messages/send` — Send message between company and student (params: `projectId`, `senderId`, `receiverId`, `messageText`, `isCompany`)
+- `POST /api/messages/investment-notification` — Send investment notification (params: `projectId`, `companyId`, `investmentAmount`)
+- `GET /api/messages/conversation` — Get conversation (params: `projectId`, `companyId`, `studentId`) — marks as read
+- `GET /api/messages/company-conversations` — List latest messages for company (param: `companyId`)
+- `GET /api/messages/student-conversations` — List latest messages for student (param: `studentId`)
+- `GET /api/messages/unread-count` — Unread messages count for a user (param: `userId`)
+- `DELETE /api/messages/{messageId}` — Delete single message
+- `DELETE /api/messages/conversation` — Delete entire conversation (params: `projectId`, `companyId`, `studentId`)
+
+Notes:
+- Endpoints are CORS-enabled for dev origins. Adjust `@CrossOrigin` values in `MessageController` for production domains.
+- Controller methods wrap service calls with try/catch and return HTTP 500 on errors with messages for quick debugging.
+
+---
+
+**Frontend Components & Pages (summary)**
+
+- `CompanyDashboard.jsx` — Tabs include Feed, Pitch Carousel, Bio, Messages (link to messaging page), Settings.
+- `ProjectDetailPage.jsx` — Two-column layout: left (media), right (details, tech stack, student info, investment form, chat toggle).
+- `StudentProjectForm.jsx` — Student project submission form. Fields include: `projectName`, `description`, `projectCategory`, `requiredFunding`, `teamSize`, `venue`, `githubLink`, file uploads (`ppt`, `video`, `verificationPdf`).
+- `MessageChat.jsx` — Conversation UI used by both company and student pages. Polls every 2s for messages. Supports send, investment notification display, per-message delete button.
+- `CompanyMessagesPage.jsx` — WhatsApp/LinkedIn-style interface for companies: sidebar conversations, search, delete conversation, main chat area.
+- `StudentMessagesPage.jsx` — Mirror of `CompanyMessagesPage` for student role (created).
+- Styling files: `MessagesPage.css`, `MessageChat.css`, `StudentProjectForm.css`.
+
+---
+
+**Messaging Workflow**
+
+1. Company invests via investment form on `ProjectDetailPage` → Backend `POST /api/messages/investment-notification` is called by `ProjectController`/investment flow.
+2. Investment notification message is created in `MessageService.sendInvestmentNotification` and saved.
+3. Company and student see the notification in their respective messages pages (CompanyMessagesPage / StudentMessagesPage).
+4. Both can reply via `MessageChat` which calls `POST /api/messages/send`.
+5. Conversations are polled every 2–3 seconds and UI updates.
+6. Delete: Users can delete individual messages (`DELETE /api/messages/{id}`) or entire conversation (`DELETE /api/messages/conversation`). Backend service handles deletion; frontend removes deleted items from state after success.
+
+---
+
+**Media & File Handling**
+
+- Development: files saved to `uploads/` directory across backend/frontend integration. Ensure `uploads` directory exists and Java process has write permissions.
+- Production: recommend Cloudinary or similar S3-compatible storage and update `CloudinaryConfig`.
+- File size guidance in frontend: PPT ~50MB, Video ~500MB (validation on both frontend and backend recommended).
+
+---
+
+**Running Locally (dev)**
+
+Prerequisites:
+- Java 17+, Maven
+- Node 18+, npm
+- MySQL running and configured (`application.properties`)
+
+Backend:
+1. From `backend/eas` run:
+```powershell
+./mvnw spring-boot:run
+```
+or run `EasApplication` from your IDE. Backend binds to `http://localhost:8080` by default.
+
+Frontend:
+1. From `frontend` folder:
+```bash
+npm install
+npm run dev
+```
+or use your preferred dev runner. Frontend dev server runs on `http://localhost:5173` by default.
+
+API tests (quick curl examples):
+```bash
+curl "http://localhost:8080/api/messages/company-conversations?companyId=1"
+curl "http://localhost:8080/api/messages/conversation?projectId=10&companyId=1&studentId=2"
+```
+
+---
+
+**Testing Checklist**
+
+- [ ] Seed database with sample users, projects, and messages.
+- [ ] Verify project submission with `teamSize` and `venue` fields visible in ProjectDetail.
+- [ ] Verify PPT/video display in ProjectDetail and carousel on feed.
+- [ ] Verify investment flow sends notification message and appears in both parties' inboxes.
+- [ ] Verify send message works both directions.
+- [ ] Verify delete single message and entire conversation remove data and update UI.
+- [ ] Check CORS and origin headers when frontend and backend run on different hosts.
+
+---
+
+**Security & Validation Notes**
+
+- Validate file uploads on backend (MIME type, size). Do not trust frontend only.
+- Sanitize `messageText` output or escape in UI to avoid XSS.
+- Add authentication and authorization: currently APIs assume `senderId` and `receiverId` params; secure via JWT/session so users can't impersonate others.
+- Use soft deletes if auditability is required.
+
+---
+
+**Remaining Tasks / Next Steps**
+
+1. Integrate messages navigation into `CompanyDashboard.jsx` and student dashboard (link and unread badge).
+2. Add unit & integration tests for messaging endpoints.
+3. Consider switching to WebSocket for lower latency and push-style notifications.
+4. Add production file storage and CDNs for PPT/video files.
+5. Add authentication/authorization and protect message delete endpoints.
+6. Add message read receipts per user and push notifications (optional).
+
+---
+
+If you'd like, I can now:
+- Commit these documentation changes and update `IMPLEMENTATION_SUMMARY.md` in the repo (done).
+- Generate a separate `APPLICATION_WORKFLOW.md` with diagrams (requires mermaid preview step if you want visuals).
+- Scaffold integration changes (add messages tab in both dashboards) and run quick smoke tests.
+
+Tell me which of the follow-up actions you'd like me to do next.
 # ESA Project - Complete Implementation Summary
 
 **Date:** February 14, 2026  

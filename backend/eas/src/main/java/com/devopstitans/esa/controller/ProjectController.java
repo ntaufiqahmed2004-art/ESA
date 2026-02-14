@@ -5,6 +5,8 @@ import com.devopstitans.esa.model.User;
 import com.devopstitans.esa.repository.ProjectRepository;
 import com.devopstitans.esa.repository.UserRepository;
 import com.devopstitans.esa.service.FileUploadService;
+import com.devopstitans.esa.service.KeywordExtractionService;
+import com.devopstitans.esa.service.MessageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +36,12 @@ public class ProjectController {
     
     @Autowired
     private FileUploadService fileUploadService;
+
+    @Autowired
+    private KeywordExtractionService keywordExtractionService;
+
+    @Autowired
+    private MessageService messageService;
 
     @GetMapping
     public List<Project> list() {
@@ -75,6 +83,8 @@ public class ProjectController {
     public ResponseEntity<?> createMultipart(
             @RequestParam String projectName,
             @RequestParam(required = false) String description,
+            @RequestParam(required = false) String teamSize,
+            @RequestParam(required = false) String venue,
             @RequestParam(required = false) String githubLink,
             @RequestParam(required = false) String projectCategory,
             @RequestParam(required = false) String requiredFunding,
@@ -96,6 +106,8 @@ public class ProjectController {
             Project p = new Project();
             p.setProjectName(projectName);
             p.setDescription(description);
+            p.setTeamSize(teamSize);
+            p.setVenue(venue);
             p.setGithubLink(githubLink);
             p.setProjectCategory(projectCategory);
             if (requiredFunding != null && !requiredFunding.isBlank()) {
@@ -135,8 +147,12 @@ public class ProjectController {
                 }
             }
 
+            // Extract keywords/tech stack from description and category
+            String extractedKeywords = keywordExtractionService.extractKeywords(description, projectCategory);
+            p.setTechStack(extractedKeywords);
+
             Project saved = projectRepository.save(p);
-            logger.info("Project saved successfully with id={}", saved.getId());
+            logger.info("Project saved successfully with id={} and techStack={}", saved.getId(), extractedKeywords);
             return ResponseEntity.ok(saved);
         } catch (Exception e) {
             logger.error("Error saving project: {}", e.getMessage(), e);
@@ -145,8 +161,14 @@ public class ProjectController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<?> update(@PathVariable Long id, @RequestBody Project updated) {
+    public ResponseEntity<?> update(
+            @PathVariable Long id,
+            @RequestBody Project updated,
+            @RequestParam(required = false) Long companyId,
+            @RequestParam(required = false) String investmentAmount) {
         return projectRepository.findById(id).map(p -> {
+            String previousStatus = p.getStatus();
+            
             // Update allowed fields
             p.setProjectName(updated.getProjectName());
             p.setDescription(updated.getDescription());
@@ -156,7 +178,31 @@ public class ProjectController {
             p.setGithubLink(updated.getGithubLink());
             p.setPptUrl(updated.getPptUrl());
             p.setVideoUrl(updated.getVideoUrl());
+            p.setTeamSize(updated.getTeamSize());
+            p.setVenue(updated.getVenue());
+            
+            // Re-extract keywords if description or category changed
+            if (updated.getDescription() != null || updated.getProjectCategory() != null) {
+                String keywords = keywordExtractionService.extractKeywords(
+                    updated.getDescription() != null ? updated.getDescription() : p.getDescription(),
+                    updated.getProjectCategory() != null ? updated.getProjectCategory() : p.getProjectCategory()
+                );
+                p.setTechStack(keywords);
+            }
+            
             Project saved = projectRepository.save(p);
+            
+            // Send investment notification if status changed to FUNDED
+            if (!previousStatus.equals("FUNDED") && saved.getStatus().equals("FUNDED") && companyId != null && investmentAmount != null) {
+                try {
+                    messageService.sendInvestmentNotification(saved.getId(), companyId, investmentAmount);
+                    logger.info("Investment notification sent for project={} and company={}", saved.getId(), companyId);
+                } catch (Exception e) {
+                    logger.error("Failed to send investment notification: {}", e.getMessage());
+                    // Don't fail the request if notification fails
+                }
+            }
+            
             return ResponseEntity.ok(saved);
         }).orElse(ResponseEntity.notFound().build());
     }

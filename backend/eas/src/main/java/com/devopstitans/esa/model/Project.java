@@ -35,6 +35,10 @@ public class Project {
     private String projectCategory; // e.g., AI, Web3, Sustainability
     private String githubLink;      // Companies love to see the code!
     private String teamSize;
+    private String venue;           // Location/venue for the project
+
+    @Column(columnDefinition = "TEXT")
+    private String techStack;       // Auto-extracted keywords from analysis
 
     // Connects this project to the Student (User)
     @ManyToOne

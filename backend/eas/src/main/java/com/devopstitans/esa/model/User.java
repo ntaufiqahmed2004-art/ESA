@@ -31,6 +31,15 @@ public class User {
 
     @Column(name = "company_location")
     private String companyLocation;
+
+    @Column(name = "core_domain")
+    private String coreDomain;
+
+    @Column(name = "hiring_description", columnDefinition = "TEXT")
+    private String hiringDescription;
+
+    @Column(name = "company_goals", columnDefinition = "TEXT")
+    private String companyGoals;
     
     // Add these if you want to use the other fields shown in your image
     private Integer age;

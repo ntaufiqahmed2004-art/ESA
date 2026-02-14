@@ -12,4 +12,7 @@ public class UserDTO {
     private String regNumber;
     private String companyName;
     private String companyLocation;
+    private String coreDomain;
+    private String hiringDescription;
+    private String companyGoals;
 }

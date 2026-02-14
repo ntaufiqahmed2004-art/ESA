@@ -27,6 +27,9 @@ public class UserController {
             // selectively update fields allowed for company profile
             user.setCompanyName(updated.getCompanyName());
             user.setCompanyLocation(updated.getCompanyLocation());
+            user.setCoreDomain(updated.getCoreDomain());
+            user.setHiringDescription(updated.getHiringDescription());
+            user.setCompanyGoals(updated.getCompanyGoals());
             user.setFullName(updated.getFullName());
             user.setEmail(updated.getEmail());
             userRepository.save(user);
