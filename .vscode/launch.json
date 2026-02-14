@@ -1,0 +1,14 @@
+{
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Spring Boot-EasApplication<eas>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "com.devopstitans.esa.EasApplication",
+            "projectName": "eas",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env"
+        }
+    ]
+}

@@ -1,0 +1,8 @@
+# This folder stores all uploaded files from the application
+# Subdirectories are created automatically:
+# - projects/ppt/     - PowerPoint presentations
+# - projects/videos/  - Video demos
+# - projects/pdfs/    - Verification PDFs
+
+# Files uploaded here are served via:
+# http://localhost:8080/uploads/[subfolder]/[filename]
